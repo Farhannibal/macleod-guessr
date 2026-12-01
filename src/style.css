@@ -8,7 +8,10 @@
   --accent-ink: #fff;
   --good: #2f7d4a;
   --good-bg: #e2f2e6;
+  --ok: #8f7510;
+  --meh: #b55f15;
   --bad: #b3352d;
+  --pill-ink: #fff;
   --bad-bg: #f8e1df;
   color-scheme: light;
 }
@@ -24,7 +27,10 @@
     --accent-ink: #1a0f08;
     --good: #6fcf8d;
     --good-bg: #1d3325;
+    --ok: #e0c04a;
+    --meh: #ec9a52;
     --bad: #f08a80;
+    --pill-ink: #17130f;
     --bad-bg: #3d1f1c;
     color-scheme: dark;
   }
@@ -140,6 +146,51 @@ h1 span {
   margin: 8px 0 0;
   font-size: 0.875rem;
   color: var(--muted);
+}
+
+/* Per-option clues */
+.clue-hint {
+  margin: -6px 0 12px;
+}
+
+.option .text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.option .clues {
+  display: flex;
+  flex-direction: column;
+}
+
+.clue {
+  font-size: 0.75rem;
+  line-height: 1.35;
+  color: var(--muted);
+}
+
+.clue.t0 {
+  margin-top: 2px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.clue.new {
+  animation: clue-in 0.4s ease-out;
+}
+
+@keyframes clue-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .clue.new {
+    animation: none;
+  }
 }
 
 /* Options */
@@ -276,7 +327,110 @@ h1 span {
   gap: 12px 16px;
 }
 
-#share {
+.rules {
+  margin: 4px 0 0;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+/* Round indicator */
+.rounds {
+  list-style: none;
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin: 16px 0 0;
+  padding: 0;
+}
+
+.pill {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--surface);
+  border: 2px solid var(--border);
+}
+
+.pill.current {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.pill.hit-3,
+.pill.hit-2,
+.pill.hit-1,
+.pill.miss {
+  color: var(--pill-ink);
+  border-color: transparent;
+}
+
+.pill.hit-3 {
+  background: var(--good);
+}
+
+.pill.hit-2 {
+  background: var(--ok);
+}
+
+.pill.hit-1 {
+  background: var(--meh);
+}
+
+.pill.miss {
+  background: var(--bad);
+}
+
+.round-label {
+  margin: 0 0 8px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.reveal .primary {
+  margin-top: 4px;
+}
+
+/* Summary */
+.score {
+  margin: 0;
+  font-size: 3rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.recap {
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 0;
+  text-align: left;
+}
+
+.recap li {
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+
+.recap-head {
+  display: flex;
+  gap: 8px;
+  font-weight: 600;
+}
+
+.recap-head .pts {
+  margin-left: auto;
+  color: var(--muted);
+}
+
+.recap .credit {
+  margin: 2px 0 0;
+}
+
+.primary {
   padding: 10px 20px;
   border: 0;
   border-radius: 999px;
@@ -288,6 +442,92 @@ h1 span {
 .next {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
+}
+
+/* Navigation */
+.topnav {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+
+.topnav a {
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.topnav a:hover {
+  color: var(--text);
+}
+
+.topnav a.active {
+  color: var(--accent-ink);
+  background: var(--accent);
+}
+
+/* Archive */
+.archive-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.archive-item {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 12px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.archive-item:hover {
+  border-color: var(--accent);
+}
+
+.archive-title {
+  font-weight: 600;
+}
+
+.archive-date {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.archive-result {
+  font-size: 0.875rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.archive-item.done .archive-result {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.archive-item.started .archive-result {
+  color: var(--accent);
+}
+
+@media (max-width: 420px) {
+  .archive-item {
+    grid-template-columns: 1fr auto;
+  }
+
+  .archive-result {
+    grid-column: 1 / -1;
+  }
 }
 
 footer {

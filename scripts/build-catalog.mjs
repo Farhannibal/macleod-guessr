@@ -64,6 +64,9 @@ for (const p of pieces) {
     seconds,
     feel: (p.feel ?? "").trim(),
     isrc: p.isrc ?? "",
+    bpm: Number(p.bpm) || 0,
+    instruments: (p.instruments ?? "").trim(),
+    year: Number(String(p.uploaded ?? "").slice(0, 4)) || 0,
   });
 }
 

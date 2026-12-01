@@ -2,34 +2,82 @@ import "./style.css";
 import catalogData from "./data/catalog.json";
 import {
   CLIP_SECONDS,
+  MAX_GUESSES,
+  MAX_SCORE,
+  ROUNDS,
   audioUrl,
+  dateForDay,
   dayNumber,
   getPuzzle,
+  resolveDay,
   msUntilNextDay,
+  roundEmoji,
+  roundStatus,
+  clueTiers,
+  cluesUnlocked,
   songPageUrl,
   type Song,
 } from "./game";
-import { getResult, getStats, saveResult, type Result } from "./storage";
+import { getHistory, getRecord, getStats, saveRecord, type DayRecord } from "./storage";
 
 const catalog = catalogData as Song[];
-const day = dayNumber();
+const params = new URLSearchParams(location.search);
+const today = dayNumber();
+const showArchive = params.has("archive");
+const day = resolveDay(params.get("day"), today);
+const isArchive = day !== today;
 const puzzle = getPuzzle(day, catalog);
+
+const record: DayRecord = getRecord(day) ?? {
+  guesses: Array.from({ length: ROUNDS }, () => []),
+  done: false,
+  score: 0,
+  ...(isArchive ? { archive: true } : {}),
+};
+
+const dateFmt = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric" });
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const playBtn = $<HTMLButtonElement>("play");
 const progress = $("progress");
 const clipStatus = $("clip-status");
 const optionsEl = $<HTMLOListElement>("options");
+const nextRoundBtn = $<HTMLButtonElement>("next-round");
 
-$("puzzle-label").textContent = `Daily puzzle #${day}`;
+$("puzzle-label").textContent = isArchive
+  ? `Archive puzzle #${day} · ${dateFmt.format(dateForDay(day))}`
+  : `Daily puzzle #${day}`;
+$("nav-today").classList.toggle("active", !showArchive && !isArchive);
+$("nav-archive").classList.toggle("active", showArchive || isArchive);
+$("rules").textContent =
+  `${ROUNDS} tracks, ${MAX_GUESSES} guesses each. ` +
+  `Score ${MAX_GUESSES} points for a first-try hit, down to 1 on your last guess.`;
+
+const statusOf = (r: number) => roundStatus(puzzle.rounds[r], record.guesses[r]);
+const firstUnfinished = () => puzzle.rounds.findIndex((_, r) => !statusOf(r).done);
+
+let current = 0;
+
+// ---- Round indicator -----------------------------------------------------
+
+function renderPills() {
+  $("rounds").innerHTML = puzzle.rounds
+    .map((_, r) => {
+      const s = statusOf(r);
+      const state = !s.done ? (r === current && !record.done ? "current" : "") : s.solved ? `hit-${s.points}` : "miss";
+      return `<li class="pill ${state}" aria-label="Round ${r + 1}">${r + 1}</li>`;
+    })
+    .join("");
+}
 
 // ---- Clip playback -------------------------------------------------------
 
 const clip = new Audio();
 clip.preload = "metadata";
-clip.src = audioUrl(puzzle.answer);
 let playing = false;
 let frame = 0;
+
+const clipStart = () => puzzle.rounds[current].clipStart;
 
 function setPlaying(on: boolean) {
   playing = on;
@@ -47,13 +95,14 @@ function stopClip() {
 }
 
 function tick() {
-  const elapsed = clip.currentTime - puzzle.clipStart;
+  const elapsed = clip.currentTime - clipStart();
   progress.style.width = `${Math.min(100, Math.max(0, (elapsed / CLIP_SECONDS) * 100))}%`;
   if (elapsed >= CLIP_SECONDS || clip.ended) return stopClip();
   frame = requestAnimationFrame(tick);
 }
 
 async function playClip() {
+  if (statusOf(current).done) return;
   setPlaying(true);
   clipStatus.textContent = "Loading…";
   try {
@@ -64,117 +113,234 @@ async function playClip() {
         clip.load();
       });
     }
-    clip.currentTime = puzzle.clipStart;
+    clip.currentTime = clipStart();
     await clip.play();
     clipStatus.textContent = "Listening…";
     frame = requestAnimationFrame(tick);
   } catch {
     stopClip();
     clipStatus.textContent = "Couldn't load the audio. Check your connection and try again.";
-    return;
   }
 }
 
 clip.addEventListener("pause", () => {
-  if (playing && clip.currentTime - puzzle.clipStart < CLIP_SECONDS) stopClip();
-  if (!getResult(day)) clipStatus.textContent = "Play again, or make your guess below.";
+  if (playing && clip.currentTime - clipStart() < CLIP_SECONDS) stopClip();
+  if (!statusOf(current).done) clipStatus.textContent = "Play again, or make your guess below.";
 });
 
-playBtn.addEventListener("click", () => (playing ? stopClip() : playClip()));
+playBtn.addEventListener("click", () => (playing ? stopClip() : void playClip()));
 
-// ---- Options & guessing --------------------------------------------------
+// ---- Rounds --------------------------------------------------------------
 
-const buttons = puzzle.options.map((song, i) => {
-  const li = document.createElement("li");
-  const btn = document.createElement("button");
-  btn.type = "button";
-  btn.className = "option";
-  btn.innerHTML = `<span class="num">${i + 1}</span><span class="label"></span>`;
-  btn.querySelector(".label")!.textContent = song.title;
-  btn.addEventListener("click", () => guess(song));
-  li.append(btn);
-  optionsEl.append(li);
-  return { song, btn };
-});
+let buttons: { song: Song; btn: HTMLButtonElement }[] = [];
 
-function guess(song: Song) {
-  if (getResult(day)) return;
-  const result: Result = { guess: song.file, correct: song.file === puzzle.answer.file };
-  saveResult(day, result);
-  reveal(result);
+function updateRoundLabel() {
+  const s = statusOf(current);
+  const left = s.done ? "" : ` · ${s.guessesLeft} ${s.guessesLeft === 1 ? "guess" : "guesses"} left`;
+  $("round-label").textContent = `Round ${current + 1} of ${ROUNDS}${left}`;
 }
 
-// Number keys 1-9 and 0 (for option 10) pick an answer; space toggles the clip.
+const CLUE_HINTS = [
+  "Each wrong guess reveals more about every option: first genre, tempo and year, then feel and instruments.",
+  "Genre, tempo and year revealed on every option. Another miss reveals feel and instruments.",
+  "Feel and instruments revealed on every option. Last guess!",
+];
+
+/** Show the unlocked detail lines under every option's title. */
+function renderClues(animate = false) {
+  const round = puzzle.rounds[current];
+  const unlocked = cluesUnlocked(round, record.guesses[current]);
+  const done = statusOf(current).done;
+  for (const { song, btn } of buttons) {
+    const lines = clueTiers(song)
+      .slice(0, unlocked)
+      .map((tier, t) => {
+        const line = document.createElement("span");
+        line.className = `clue t${t}${animate && t === unlocked - 1 ? " new" : ""}`;
+        line.textContent = tier.map((c) => c.value).join(" · ");
+        line.title = tier.map((c) => `${c.label}: ${c.value}`).join("\n");
+        return line;
+      });
+    btn.querySelector(".clues")!.replaceChildren(...lines);
+  }
+  $("clue-hint").textContent = done ? "" : CLUE_HINTS[unlocked];
+}
+
+function startRound(r: number) {
+  stopClip();
+  current = r;
+  const round = puzzle.rounds[r];
+  clip.src = audioUrl(round.answer);
+  playBtn.disabled = false;
+  clipStatus.textContent = `Press play to hear a ${CLIP_SECONDS}-second clip. Replay as often as you like.`;
+  $("round-reveal").hidden = true;
+
+  optionsEl.innerHTML = "";
+  buttons = round.options.map((song, i) => {
+    const li = document.createElement("li");
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "option";
+    btn.innerHTML = `<span class="num">${(i + 1) % 10}</span><span class="text"><span class="label"></span><span class="clues"></span></span>`;
+    btn.querySelector(".label")!.textContent = song.title;
+    btn.addEventListener("click", () => guess(song));
+    if (record.guesses[r].includes(song.file)) markWrong(btn);
+    li.append(btn);
+    optionsEl.append(li);
+    return { song, btn };
+  });
+
+  updateRoundLabel();
+  renderClues();
+  renderPills();
+}
+
+function markWrong(btn: HTMLButtonElement) {
+  btn.disabled = true;
+  btn.classList.add("wrong");
+}
+
+function guess(song: Song) {
+  const guesses = record.guesses[current];
+  if (statusOf(current).done || guesses.includes(song.file)) return;
+
+  guesses.push(song.file);
+  const s = statusOf(current);
+  if (s.done && current === ROUNDS - 1) {
+    record.done = true;
+    record.score = puzzle.rounds.reduce((sum, _, r) => sum + statusOf(r).points, 0);
+  }
+  saveRecord(day, record);
+
+  if (s.done) return finishRound();
+  const btn = buttons.find((b) => b.song.file === song.file)!.btn;
+  markWrong(btn);
+  updateRoundLabel();
+  renderClues(true);
+  clipStatus.textContent = `Not that one. ${s.guessesLeft} ${s.guessesLeft === 1 ? "guess" : "guesses"} left.`;
+}
+
+function finishRound() {
+  stopClip();
+  const round = puzzle.rounds[current];
+  const s = statusOf(current);
+
+  for (const { song, btn } of buttons) {
+    btn.disabled = true;
+    if (song.file === round.answer.file) btn.classList.add("correct");
+  }
+  playBtn.disabled = true;
+  clipStatus.textContent = "Listen to the full track below.";
+  updateRoundLabel();
+  renderClues();
+  renderPills();
+
+  const verdict = $("verdict");
+  verdict.textContent = s.solved
+    ? `${["Third time lucky!", "Got it on the second try!", "First try!"][s.points - 1]} +${s.points}`
+    : "Out of guesses. The track was";
+  verdict.className = `verdict ${s.solved ? "good" : "bad"}`;
+  $("answer-title").textContent = round.answer.title;
+  $("answer-meta").textContent = [round.answer.genre, round.answer.feel].filter(Boolean).join(" · ");
+  $<HTMLAudioElement>("full").src = audioUrl(round.answer);
+  $("credit").replaceChildren(...credit(round.answer));
+
+  nextRoundBtn.textContent = current < ROUNDS - 1 ? "Next round →" : "See results";
+  $("round-reveal").hidden = false;
+  nextRoundBtn.focus({ preventScroll: true });
+}
+
+nextRoundBtn.addEventListener("click", () => {
+  $<HTMLAudioElement>("full").pause();
+  const next = firstUnfinished();
+  if (next === -1) showSummary();
+  else startRound(next);
+  window.scrollTo({ top: 0, behavior: "smooth" });
+});
+
+function credit(song: Song): (Node | string)[] {
+  const link = document.createElement("a");
+  link.href = songPageUrl(song);
+  link.target = "_blank";
+  link.rel = "noopener";
+  link.textContent = `"${song.title}"`;
+  return [link, " Kevin MacLeod (incompetech.com). Licensed under Creative Commons: By Attribution 4.0 License."];
+}
+
+// ---- Keyboard ------------------------------------------------------------
+// 1-9 and 0 pick an option, space toggles the clip, Enter advances.
+
 document.addEventListener("keydown", (e) => {
-  if (e.target instanceof HTMLButtonElement && e.key === " ") return; // native button press
-  if (e.metaKey || e.ctrlKey || e.altKey) return;
-  if (e.key === " " && !(e.target instanceof HTMLAudioElement)) {
+  if (e.metaKey || e.ctrlKey || e.altKey || $("game").hidden) return;
+  if (e.target instanceof HTMLButtonElement && (e.key === " " || e.key === "Enter")) return;
+  if (e.target instanceof HTMLAudioElement) return;
+  if (e.key === " ") {
     e.preventDefault();
-    if (getResult(day)) return;
     return playing ? stopClip() : void playClip();
   }
+  if (e.key === "Enter" && !$("round-reveal").hidden) return nextRoundBtn.click();
   const n = e.key === "0" ? 10 : Number(e.key);
   if (n >= 1 && n <= buttons.length) guess(buttons[n - 1].song);
 });
 
-// ---- Reveal --------------------------------------------------------------
+// ---- Summary -------------------------------------------------------------
 
-function reveal(result: Result) {
+function showSummary() {
   stopClip();
-  const { answer } = puzzle;
+  $("game").hidden = true;
+  $("summary").hidden = false;
+  renderPills();
 
-  for (const { song, btn } of buttons) {
-    btn.disabled = true;
-    if (song.file === answer.file) btn.classList.add("correct");
-    else if (song.file === result.guess) btn.classList.add("wrong");
-  }
+  $("score").textContent = `${record.score} / ${MAX_SCORE}`;
 
-  playBtn.disabled = true;
-  clipStatus.textContent = "Listen to the full track below.";
-
-  $("verdict").textContent = result.correct ? "Nailed it!" : "Not quite. Today's track was";
-  $("verdict").className = `verdict ${result.correct ? "good" : "bad"}`;
-  $("answer-title").textContent = answer.title;
-  $("answer-meta").textContent = [answer.genre, answer.feel].filter(Boolean).join(" · ");
-
-  const full = $<HTMLAudioElement>("full");
-  full.src = audioUrl(answer);
-
-  const credit = $("credit");
-  credit.textContent = "";
-  const link = document.createElement("a");
-  link.href = songPageUrl(answer);
-  link.target = "_blank";
-  link.rel = "noopener";
-  link.textContent = `"${answer.title}"`;
-  credit.append(
-    link,
-    " Kevin MacLeod (incompetech.com). Licensed under Creative Commons: By Attribution 4.0 License.",
+  $("recap").replaceChildren(
+    ...puzzle.rounds.map((round, r) => {
+      const s = statusOf(r);
+      const li = document.createElement("li");
+      const head = document.createElement("div");
+      head.className = "recap-head";
+      head.textContent = `${roundEmoji(s)} ${round.answer.title}`;
+      const pts = document.createElement("span");
+      pts.className = "pts";
+      pts.textContent = s.solved ? `+${s.points}` : "0";
+      head.append(pts);
+      const small = document.createElement("p");
+      small.className = "credit";
+      small.append(...credit(round.answer));
+      li.append(head, small);
+      return li;
+    }),
   );
 
-  const stats = getStats(day);
-  const pct = stats.played ? Math.round((stats.wins / stats.played) * 100) : 0;
+  const stats = getStats(today);
+  $("stats").hidden = isArchive;
   $("stats").innerHTML = [
     [stats.played, "Played"],
-    [`${pct}%`, "Correct"],
+    [stats.average.toFixed(1), "Avg score"],
     [stats.streak, "Streak"],
-    [stats.maxStreak, "Best"],
+    [stats.best, "Best"],
   ]
     .map(([v, l]) => `<div><strong>${v}</strong><span>${l}</span></div>`)
     .join("");
 
-  $("share").onclick = () => share(result, stats.streak);
-  $("reveal").hidden = false;
-  startCountdown();
+  $("share").onclick = () => share(stats.streak);
+  if (isArchive) {
+    const next = $("next");
+    next.textContent = "Archive games don't count towards your stats. ";
+    const back = document.createElement("a");
+    back.href = "?archive";
+    back.textContent = "Back to the archive";
+    next.append(back);
+  } else startCountdown();
 }
 
-async function share(result: Result, streak: number) {
-  const lines = [
-    `macleod-guessr #${day} 🎵`,
-    result.correct ? `✅ Got it!${streak > 1 ? ` 🔥${streak}` : ""}` : "❌ Stumped today",
-    location.origin + location.pathname,
-  ];
-  const text = lines.join("\n");
+async function share(streak: number) {
+  const grid = puzzle.rounds.map((_, r) => roundEmoji(statusOf(r))).join("");
+  const base = location.origin + location.pathname;
+  const head = isArchive
+    ? `macleod-guessr #${day} (archive) 🎵 ${record.score}/${MAX_SCORE}`
+    : `macleod-guessr #${day} 🎵 ${record.score}/${MAX_SCORE}${streak > 1 ? ` 🔥${streak}` : ""}`;
+  const text = [head, grid, isArchive ? `${base}?day=${day}` : base].join("\n");
   const btn = $<HTMLButtonElement>("share");
   try {
     if (navigator.share && matchMedia("(pointer: coarse)").matches) await navigator.share({ text });
@@ -196,11 +362,60 @@ function startCountdown() {
     const h = Math.floor(ms / 3_600_000);
     const m = Math.floor((ms % 3_600_000) / 60_000);
     const s = Math.floor((ms % 60_000) / 1000);
-    next.textContent = `Next track in ${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+    next.textContent = `Next puzzle in ${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
   };
   update();
   setInterval(update, 1000);
 }
 
-const previous = getResult(day);
-if (previous) reveal(previous);
+// ---- Archive -------------------------------------------------------------
+
+function renderArchive() {
+  $("game").hidden = true;
+  $("puzzle-label").textContent = "Archive";
+  $("rules").textContent = "Play any past puzzle. Archive games don't count towards your stats or streak.";
+  $("rounds").hidden = true;
+  $("archive").hidden = false;
+
+  const history = getHistory();
+  const items = [];
+  for (let d = today; d >= 1; d--) {
+    const rec = history[d];
+    const li = document.createElement("li");
+    const a = document.createElement("a");
+    a.className = "archive-item";
+    a.href = d === today ? "./" : `?day=${d}`;
+
+    const title = document.createElement("span");
+    title.className = "archive-title";
+    title.textContent = `#${d}${d === today ? " · Today" : ""}`;
+    const date = document.createElement("span");
+    date.className = "archive-date";
+    date.textContent = dateFmt.format(dateForDay(d));
+
+    const result = document.createElement("span");
+    result.className = "archive-result";
+    if (rec?.done) {
+      const p = getPuzzle(d, catalog);
+      const grid = p.rounds.map((round, r) => roundEmoji(roundStatus(round, rec.guesses[r] ?? []))).join("");
+      result.textContent = `${grid} ${rec.score}/${MAX_SCORE}`;
+      a.classList.add("done");
+    } else if (rec?.guesses.some((g) => g.length)) {
+      result.textContent = "In progress";
+      a.classList.add("started");
+    } else {
+      result.textContent = "Not played";
+    }
+
+    a.append(title, date, result);
+    li.append(a);
+    items.push(li);
+  }
+  $("archive-list").replaceChildren(...items);
+}
+
+// ---- Boot ----------------------------------------------------------------
+
+if (showArchive) renderArchive();
+else if (record.done) showSummary();
+else startRound(Math.max(0, firstUnfinished()));

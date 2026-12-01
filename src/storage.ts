@@ -1,17 +1,19 @@
-export interface Result {
-  guess: string; // file name of the chosen song
-  correct: boolean;
+export interface DayRecord {
+  guesses: string[][]; // per round, the file names guessed in order
+  done: boolean; // all rounds finished
+  score: number; // final score, valid once done
+  archive?: boolean; // started from the archive, after its day: excluded from stats & streak
 }
 
 export interface Stats {
   played: number;
-  wins: number;
+  average: number;
   streak: number;
-  maxStreak: number;
+  best: number;
 }
 
-const KEY = "macleod-guessr:v1";
-type History = Record<string, Result>;
+const KEY = "macleod-guessr:v2";
+type History = Record<string, DayRecord>;
 
 function load(): History {
   try {
@@ -21,13 +23,13 @@ function load(): History {
   }
 }
 
-export function getResult(day: number): Result | undefined {
+export function getRecord(day: number): DayRecord | undefined {
   return load()[day];
 }
 
-export function saveResult(day: number, result: Result): void {
+export function saveRecord(day: number, record: DayRecord): void {
   const history = load();
-  history[day] = result;
+  history[day] = record;
   try {
     localStorage.setItem(KEY, JSON.stringify(history));
   } catch {
@@ -35,22 +37,25 @@ export function saveResult(day: number, result: Result): void {
   }
 }
 
+export const getHistory = load;
+
+/** Stats count only puzzles played on their own day; archive plays never affect them. */
 export function computeStats(history: History, today: number): Stats {
-  const days = Object.keys(history).map(Number);
-  const wins = days.filter((d) => history[d].correct).length;
+  const counts = (r: DayRecord | undefined) => !!r?.done && !r.archive;
+  const finished = Object.entries(history).filter(([, r]) => counts(r));
+  const scores = finished.map(([, r]) => r.score);
+  const total = scores.reduce((a, b) => a + b, 0);
 
-  let maxStreak = 0;
-  let run = 0;
-  for (const d of days.sort((a, b) => a - b)) {
-    run = history[d].correct ? (history[d - 1]?.correct ? run + 1 : 1) : 0;
-    maxStreak = Math.max(maxStreak, run);
-  }
-
-  // Current streak counts back from today (or yesterday, if today isn't played yet).
+  // Streak = consecutive days completed, counting back from today (or yesterday if today isn't done).
   let streak = 0;
-  for (let d = history[today] ? today : today - 1; history[d]?.correct; d--) streak++;
+  for (let d = counts(history[today]) ? today : today - 1; counts(history[d]); d--) streak++;
 
-  return { played: days.length, wins, streak, maxStreak };
+  return {
+    played: finished.length,
+    average: finished.length ? total / finished.length : 0,
+    streak,
+    best: scores.length ? Math.max(...scores) : 0,
+  };
 }
 
 export const getStats = (today: number) => computeStats(load(), today);

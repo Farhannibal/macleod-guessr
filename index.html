@@ -3,42 +3,64 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="A daily guessing game: hear a clip of a Kevin MacLeod track and pick its title." />
+    <meta name="description" content="A daily guessing game: hear clips of five Kevin MacLeod tracks and pick their titles." />
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎵</text></svg>" />
     <title>macleod-guessr</title>
   </head>
   <body>
     <main class="app">
       <header>
+        <nav class="topnav" aria-label="Main">
+          <a id="nav-today" href="./">Today</a>
+          <a id="nav-archive" href="?archive">Archive</a>
+        </nav>
         <h1>macleod<span>-guessr</span></h1>
         <p class="sub" id="puzzle-label"></p>
+        <p class="rules" id="rules"></p>
+        <ol id="rounds" class="rounds" aria-label="Rounds"></ol>
       </header>
 
-      <section class="player" aria-label="Today's clip">
-        <button id="play" class="play" type="button" aria-label="Play clip">
-          <svg id="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
-          <svg id="icon-stop" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M7 7h10v10H7z" /></svg>
-        </button>
-        <div class="clip">
-          <div class="bar"><div id="progress" class="fill"></div></div>
-          <p id="clip-status" class="hint">Press play to hear a 15-second clip. Replay as often as you like.</p>
+      <section id="game">
+        <p id="round-label" class="round-label"></p>
+
+        <section class="player" aria-label="Clip">
+          <button id="play" class="play" type="button" aria-label="Play clip">
+            <svg id="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+            <svg id="icon-stop" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M7 7h10v10H7z" /></svg>
+          </button>
+          <div class="clip">
+            <div class="bar"><div id="progress" class="fill"></div></div>
+            <p id="clip-status" class="hint"></p>
+          </div>
+        </section>
+
+        <h2 class="question">Which Kevin MacLeod track is this?</h2>
+        <p id="clue-hint" class="hint clue-hint" aria-live="polite"></p>
+        <ol id="options" class="options"></ol>
+
+        <section id="round-reveal" class="reveal" hidden>
+          <p id="verdict" class="verdict"></p>
+          <h3 id="answer-title"></h3>
+          <p id="answer-meta" class="meta"></p>
+          <audio id="full" controls preload="none"></audio>
+          <p id="credit" class="credit"></p>
+          <button id="next-round" class="primary" type="button"></button>
+        </section>
+      </section>
+
+      <section id="summary" class="reveal summary" hidden>
+        <p class="verdict">Today's score</p>
+        <p id="score" class="score"></p>
+        <ol id="recap" class="recap"></ol>
+        <div class="stats" id="stats"></div>
+        <div class="actions">
+          <button id="share" class="primary" type="button">Share result</button>
+          <span id="next" class="next"></span>
         </div>
       </section>
 
-      <h2 class="question">Which Kevin MacLeod track is this?</h2>
-      <ol id="options" class="options"></ol>
-
-      <section id="reveal" class="reveal" hidden>
-        <p id="verdict" class="verdict"></p>
-        <h3 id="answer-title"></h3>
-        <p id="answer-meta" class="meta"></p>
-        <audio id="full" controls preload="none"></audio>
-        <p id="credit" class="credit"></p>
-        <div class="stats" id="stats"></div>
-        <div class="actions">
-          <button id="share" type="button">Share result</button>
-          <span id="next" class="next"></span>
-        </div>
+      <section id="archive" class="archive" hidden>
+        <ol id="archive-list" class="archive-list"></ol>
       </section>
 
       <footer>
