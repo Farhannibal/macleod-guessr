@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="A daily guessing game: hear a clip of a Kevin MacLeod track and pick its title." />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎵</text></svg>" />
+    <title>macleod-guessr</title>
+  </head>
+  <body>
+    <main class="app">
+      <header>
+        <h1>macleod<span>-guessr</span></h1>
+        <p class="sub" id="puzzle-label"></p>
+      </header>
+
+      <section class="player" aria-label="Today's clip">
+        <button id="play" class="play" type="button" aria-label="Play clip">
+          <svg id="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+          <svg id="icon-stop" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M7 7h10v10H7z" /></svg>
+        </button>
+        <div class="clip">
+          <div class="bar"><div id="progress" class="fill"></div></div>
+          <p id="clip-status" class="hint">Press play to hear a 15-second clip. Replay as often as you like.</p>
+        </div>
+      </section>
+
+      <h2 class="question">Which Kevin MacLeod track is this?</h2>
+      <ol id="options" class="options"></ol>
+
+      <section id="reveal" class="reveal" hidden>
+        <p id="verdict" class="verdict"></p>
+        <h3 id="answer-title"></h3>
+        <p id="answer-meta" class="meta"></p>
+        <audio id="full" controls preload="none"></audio>
+        <p id="credit" class="credit"></p>
+        <div class="stats" id="stats"></div>
+        <div class="actions">
+          <button id="share" type="button">Share result</button>
+          <span id="next" class="next"></span>
+        </div>
+      </section>
+
+      <footer>
+        Music by <a href="https://incompetech.com" target="_blank" rel="noopener">Kevin MacLeod (incompetech.com)</a>,
+        licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>.
+        Fan-made game, not affiliated with Kevin MacLeod.
+      </footer>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
