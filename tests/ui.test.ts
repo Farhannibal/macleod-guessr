@@ -47,10 +47,23 @@ describe("5-round game UI", () => {
     expect(clueLines()).toEqual(Array(10).fill(1));
     for (const song of puzzle.rounds[0].options) expect(optionText(song)).toContain(song.genre);
     expect($("#clue-hint").textContent).toContain("Another miss");
+    expect(document.querySelectorAll(".clue-full")).toHaveLength(0); // instruments not in the page yet
     pick(w[1]);
-    expect(clueLines()).toEqual(Array(10).fill(2));
-    for (const song of puzzle.rounds[0].options.filter((s) => s.instruments))
-      expect(optionText(song)).toContain(song.instruments.split(",")[0].trim());
+    expect(clueLines()).toEqual(Array(10).fill(3)); // genre·tempo·year, feel, instruments
+    const optionBtn = (song: Song) => options().find((b) => b.querySelector(".label")!.textContent === song.title)!;
+    for (const song of puzzle.rounds[0].options) {
+      const btn = optionBtn(song);
+      expect(btn.textContent).toContain(song.feel); // every feel, untruncated
+      const items = song.instruments.split(",").map((s) => s.trim());
+      if (items.length > 3) {
+        // shortened list plus the complete one that hover/focus reveals
+        expect(btn.querySelector(".clue-short")!.textContent).toBe(`${items.slice(0, 3).join(", ")} +${items.length - 3}`);
+        expect(btn.querySelector(".clue-full")!.textContent).toBe(items.join(", "));
+      } else {
+        expect(btn.querySelector(".clue-full")).toBeNull();
+        expect(btn.textContent).toContain(items.join(", "));
+      }
+    }
     pick(w[2]);
     expect($("#round-reveal").hidden).toBe(false);
     expect($("#answer-title").textContent).toBe(puzzle.rounds[0].answer.title);
@@ -62,7 +75,7 @@ describe("5-round game UI", () => {
     expect(clueLines()).toEqual(Array(10).fill(0));
     pick(puzzle.rounds[1].answer.title);
     expect($("#verdict").textContent).toContain("+3");
-    expect(clueLines()).toEqual(Array(10).fill(2)); // round over: everything revealed
+    expect(clueLines()).toEqual(Array(10).fill(3)); // round over: everything revealed
     $("#next-round").click();
 
     // Round 3: one wrong guess, then reload mid-round — progress must survive

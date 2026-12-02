@@ -9,50 +9,61 @@
   </head>
   <body>
     <main class="app">
-      <header>
+      <header class="top">
+        <h1>macleod<span>-guessr</span></h1>
+        <p class="sub" id="puzzle-label"></p>
         <nav class="topnav" aria-label="Main">
           <a id="nav-today" href="./">Today</a>
           <a id="nav-archive" href="?archive">Archive</a>
         </nav>
-        <h1>macleod<span>-guessr</span></h1>
-        <p class="sub" id="puzzle-label"></p>
-        <p class="rules" id="rules"></p>
-        <ol id="rounds" class="rounds" aria-label="Rounds"></ol>
       </header>
+      <p class="rules" id="rules" hidden></p>
 
       <section id="game">
-        <p id="round-label" class="round-label"></p>
+        <div class="status-row">
+          <ol id="rounds" class="rounds" aria-label="Rounds"></ol>
+          <p id="round-label" class="round-label"></p>
+        </div>
 
-        <section class="player" aria-label="Clip">
-          <button id="play" class="play" type="button" aria-label="Play clip">
-            <svg id="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
-            <svg id="icon-stop" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M7 7h10v10H7z" /></svg>
-          </button>
-          <div class="clip">
-            <div class="bar"><div id="progress" class="fill"></div></div>
-            <p id="clip-status" class="hint"></p>
-          </div>
-        </section>
+        <!-- The stage shows the clip player while guessing, and the round result once it's over. -->
+        <div class="stage">
+          <section id="player" class="player" aria-label="Clip">
+            <button id="play" class="play" type="button" aria-label="Play clip">
+              <svg id="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+              <svg id="icon-stop" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M7 7h10v10H7z" /></svg>
+            </button>
+            <div class="clip">
+              <div class="bar"><div id="progress" class="fill"></div></div>
+              <p id="clip-status" class="hint"></p>
+            </div>
+          </section>
 
-        <h2 class="question">Which Kevin MacLeod track is this?</h2>
+          <section id="round-reveal" class="reveal" hidden>
+            <div class="reveal-head">
+              <div>
+                <p id="verdict" class="verdict"></p>
+                <h2 id="answer-title"></h2>
+              </div>
+              <button id="next-round" class="primary" type="button"></button>
+            </div>
+            <audio id="full" controls preload="none"></audio>
+            <p id="credit" class="credit"></p>
+          </section>
+        </div>
+
         <p id="clue-hint" class="hint clue-hint" aria-live="polite"></p>
         <ol id="options" class="options"></ol>
-
-        <section id="round-reveal" class="reveal" hidden>
-          <p id="verdict" class="verdict"></p>
-          <h3 id="answer-title"></h3>
-          <p id="answer-meta" class="meta"></p>
-          <audio id="full" controls preload="none"></audio>
-          <p id="credit" class="credit"></p>
-          <button id="next-round" class="primary" type="button"></button>
-        </section>
       </section>
 
-      <section id="summary" class="reveal summary" hidden>
-        <p class="verdict">Today's score</p>
-        <p id="score" class="score"></p>
+      <section id="summary" class="summary" hidden>
+        <div class="summary-head">
+          <div>
+            <p class="verdict">Score</p>
+            <p id="score" class="score"></p>
+          </div>
+          <div class="stats" id="stats"></div>
+        </div>
         <ol id="recap" class="recap"></ol>
-        <div class="stats" id="stats"></div>
         <div class="actions">
           <button id="share" class="primary" type="button">Share result</button>
           <span id="next" class="next"></span>

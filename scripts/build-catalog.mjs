@@ -52,12 +52,16 @@ const [pieces, genres] = await Promise.all([
 ]);
 const genreName = new Map(genres.map((g) => [String(g.id), g.genre]));
 
+// Every clue needs real data, so tracks missing any of it are left out of the game entirely.
+const isComplete = (s) => s.bpm > 0 && s.instruments && s.feel && s.year > 0;
+
 const fresh = new Map();
+let incomplete = 0;
 for (const p of pieces) {
   const genre = genreName.get(String(p.genre)) ?? "Unclassifiable";
   const seconds = toSeconds(p.length);
   if (!p.title || !p.filename || seconds < MIN_SECONDS || EXCLUDED_GENRES.has(genre)) continue;
-  fresh.set(p.filename, {
+  const song = {
     title: p.title.trim(),
     file: p.filename,
     genre,
@@ -67,7 +71,9 @@ for (const p of pieces) {
     bpm: Number(p.bpm) || 0,
     instruments: (p.instruments ?? "").trim(),
     year: Number(String(p.uploaded ?? "").slice(0, 4)) || 0,
-  });
+  };
+  if (isComplete(song)) fresh.set(p.filename, song);
+  else incomplete++;
 }
 
 let existing = [];
@@ -77,8 +83,9 @@ try {
   /* first run */
 }
 
-// Keep existing schedule order (refreshing metadata where the song still exists).
-const kept = existing.map((s) => fresh.get(s.file) ?? s);
+// Keep existing schedule order (refreshing metadata where the song still exists),
+// dropping any song whose data has become incomplete.
+const kept = existing.map((s) => fresh.get(s.file) ?? s).filter(isComplete);
 const known = new Set(kept.map((s) => s.file));
 const added = shuffle(
   [...fresh.values()].filter((s) => !known.has(s.file)).sort((a, b) => a.file.localeCompare(b.file)),
@@ -89,5 +96,8 @@ const catalog = [...kept, ...added];
 await mkdir(dirname(OUT), { recursive: true });
 await writeFile(OUT, JSON.stringify(catalog, null, 0).replace(/\},\{/g, "},\n{") + "\n");
 
-const missing = existing.filter((s) => !fresh.has(s.file)).length;
-console.log(`catalog: ${catalog.length} songs (${added.length} added, ${missing} no longer listed upstream)`);
+const dropped = existing.length - kept.length;
+console.log(
+  `catalog: ${catalog.length} songs (${added.length} added, ${dropped} dropped; ` +
+    `${incomplete} upstream tracks skipped for missing BPM/instruments/feel/year)`,
+);

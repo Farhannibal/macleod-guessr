@@ -15,6 +15,9 @@ export interface Song {
 export interface Clue {
   label: string;
   value: string;
+  /** When `value` is shortened: how many items were cut, and the complete text. */
+  more?: number;
+  full?: string;
 }
 
 export interface Round {
@@ -136,29 +139,31 @@ export function roundEmoji(status: RoundStatus): string {
   return status.solved ? (["🟧", "🟨", "🟩"][status.points - 1] ?? "🟩") : "🟥";
 }
 
-const formatLength = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-
-export function shortList(csv: string, max = 3): string {
-  const items = csv.split(",").map((s) => s.trim()).filter(Boolean);
-  return items.length > max ? `${items.slice(0, max).join(", ")} +${items.length - max}` : items.join(", ");
-}
-
 /**
  * Details shown on each option, unlocked by wrong guesses: tier 0 after the first miss,
- * tier 1 after the second. Missing data is skipped (tempo falls back to track length)
- * so every tier has something.
+ * tier 1 after the second. The catalog only contains songs with all of this data
+ * (enforced by scripts/build-catalog.mjs and the tests).
  */
 export function clueTiers(song: Song): Clue[][] {
-  const tier1: Clue[] = [{ label: "Genre", value: song.genre }];
-  tier1.push(song.bpm ? { label: "Tempo", value: `${song.bpm} BPM` } : { label: "Length", value: formatLength(song.seconds) });
-  if (song.year) tier1.push({ label: "Released", value: String(song.year) });
+  return [
+    [
+      { label: "Genre", value: song.genre },
+      { label: "Tempo", value: `${song.bpm} BPM` },
+      { label: "Released", value: String(song.year) },
+    ],
+    [
+      { label: "Feel", value: splitList(song.feel).join(", ") }, // at most 7 words: show them all
+      shortened("Instruments", song.instruments, 3), // can run to 16+, so expandable
+    ],
+  ];
+}
 
-  const tier2: Clue[] = [];
-  if (song.feel) tier2.push({ label: "Feel", value: shortList(song.feel) });
-  if (song.instruments) tier2.push({ label: "Instruments", value: shortList(song.instruments) });
-  if (!tier2.length) tier2.push({ label: "Length", value: formatLength(song.seconds) });
+const splitList = (csv: string) => csv.split(",").map((s) => s.trim()).filter(Boolean);
 
-  return [tier1, tier2];
+function shortened(label: string, csv: string, max: number): Clue {
+  const items = splitList(csv);
+  if (items.length <= max) return { label, value: items.join(", ") };
+  return { label, value: items.slice(0, max).join(", "), more: items.length - max, full: items.join(", ") };
 }
 
 export const CLUE_TIERS = 2;

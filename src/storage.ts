@@ -12,7 +12,9 @@ export interface Stats {
   best: number;
 }
 
-const KEY = "macleod-guessr:v2";
+// Bump when puzzles are rebuilt so old saved guesses aren't matched against different songs.
+// v3: catalog limited to songs with full clue data (all puzzles regenerated).
+const KEY = "macleod-guessr:v3";
 type History = Record<string, DayRecord>;
 
 function load(): History {

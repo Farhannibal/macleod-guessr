@@ -150,20 +150,20 @@ describe("clues", () => {
     expect(cluesUnlocked(round, [round.answer.file])).toBe(2); // solved: reveal all
   });
 
-  it("always has something in both tiers for every song", () => {
-    for (const song of catalog) {
-      const tiers = clueTiers(song);
-      expect(tiers[0].length).toBeGreaterThan(0);
-      expect(tiers[1].length).toBeGreaterThan(0);
-    }
+  it("only includes songs with every piece of clue data", () => {
+    const incomplete = catalog.filter((s) => !(s.bpm > 0 && s.year > 0 && s.genre && s.feel.trim() && s.instruments.trim()));
+    expect(incomplete.map((s) => s.title)).toEqual([]);
   });
 
-  it("falls back to length when BPM is unknown and shortens long instrument lists", () => {
-    const base = catalog[0];
-    const song = { ...base, bpm: 0, seconds: 125, instruments: "A, B, C, D, E, F, G, H" };
-    const [t1, t2] = clueTiers(song);
-    expect(t1).toContainEqual({ label: "Length", value: "2:05" });
-    expect(t2).toContainEqual({ label: "Instruments", value: "A, B, C +5" });
+  it("shortens long instrument lists but keeps the full list for expanding", () => {
+    const song = { ...catalog[0], instruments: "A, B, C, D, E, F, G, H" };
+    expect(clueTiers(song)[1]).toContainEqual({
+      label: "Instruments",
+      value: "A, B, C",
+      more: 5,
+      full: "A, B, C, D, E, F, G, H",
+    });
+    expect(clueTiers({ ...song, instruments: "A, B" })[1]).toContainEqual({ label: "Instruments", value: "A, B" });
   });
 });
 

@@ -49,9 +49,6 @@ $("puzzle-label").textContent = isArchive
   : `Daily puzzle #${day}`;
 $("nav-today").classList.toggle("active", !showArchive && !isArchive);
 $("nav-archive").classList.toggle("active", showArchive || isArchive);
-$("rules").textContent =
-  `${ROUNDS} tracks, ${MAX_GUESSES} guesses each. ` +
-  `Score ${MAX_GUESSES} points for a first-try hit, down to 1 on your last guess.`;
 
 const statusOf = (r: number) => roundStatus(puzzle.rounds[r], record.guesses[r]);
 const firstUnfinished = () => puzzle.rounds.findIndex((_, r) => !statusOf(r).done);
@@ -141,7 +138,8 @@ function updateRoundLabel() {
 }
 
 const CLUE_HINTS = [
-  "Each wrong guess reveals more about every option: first genre, tempo and year, then feel and instruments.",
+  `${MAX_GUESSES} guesses: ${MAX_GUESSES} points for a first-try hit, down to 1 on your last. ` +
+    "Each miss reveals more about every option.",
   "Genre, tempo and year revealed on every option. Another miss reveals feel and instruments.",
   "Feel and instruments revealed on every option. Last guess!",
 ];
@@ -152,14 +150,39 @@ function renderClues(animate = false) {
   const unlocked = cluesUnlocked(round, record.guesses[current]);
   const done = statusOf(current).done;
   for (const { song, btn } of buttons) {
+    // Tier 0 (genre · tempo · year) is short enough for one line; tier 1's feel and
+    // instruments each get their own labelled line so the full feel list wraps cleanly.
     const lines = clueTiers(song)
       .slice(0, unlocked)
-      .map((tier, t) => {
-        const line = document.createElement("span");
-        line.className = `clue t${t}${animate && t === unlocked - 1 ? " new" : ""}`;
-        line.textContent = tier.map((c) => c.value).join(" · ");
-        line.title = tier.map((c) => `${c.label}: ${c.value}`).join("\n");
-        return line;
+      .flatMap((tier, t) => {
+        const make = (clues: typeof tier, labelled: boolean) => {
+          const line = document.createElement("span");
+          line.className = `clue t${t}${animate && t === unlocked - 1 ? " new" : ""}`;
+          if (labelled) {
+            const label = document.createElement("span");
+            label.className = "clue-label";
+            label.textContent = `${clues[0].label} `;
+            line.append(label);
+          }
+          const [only] = clues;
+          if (clues.length === 1 && only.full) {
+            // Shortened list: "A, B, C +9" normally, the full list instantly on hover/focus (CSS).
+            const short = document.createElement("span");
+            short.className = "clue-short";
+            const more = document.createElement("span");
+            more.className = "clue-more";
+            more.textContent = `+${only.more}`;
+            short.append(`${only.value} `, more);
+            const full = document.createElement("span");
+            full.className = "clue-full";
+            full.textContent = only.full;
+            line.append(short, full);
+          } else {
+            line.append(clues.map((c) => c.value).join(" · "));
+          }
+          return line;
+        };
+        return t === 0 ? [make(tier, false)] : tier.map((c) => make([c], true));
       });
     btn.querySelector(".clues")!.replaceChildren(...lines);
   }
@@ -172,8 +195,9 @@ function startRound(r: number) {
   const round = puzzle.rounds[r];
   clip.src = audioUrl(round.answer);
   playBtn.disabled = false;
-  clipStatus.textContent = `Press play to hear a ${CLIP_SECONDS}-second clip. Replay as often as you like.`;
+  clipStatus.textContent = `Which Kevin MacLeod track is this? Press play for a ${CLIP_SECONDS}-second clip, as often as you like.`;
   $("round-reveal").hidden = true;
+  $("player").hidden = false;
 
   optionsEl.innerHTML = "";
   buttons = round.options.map((song, i) => {
@@ -241,11 +265,11 @@ function finishRound() {
     : "Out of guesses. The track was";
   verdict.className = `verdict ${s.solved ? "good" : "bad"}`;
   $("answer-title").textContent = round.answer.title;
-  $("answer-meta").textContent = [round.answer.genre, round.answer.feel].filter(Boolean).join(" · ");
   $<HTMLAudioElement>("full").src = audioUrl(round.answer);
   $("credit").replaceChildren(...credit(round.answer));
 
   nextRoundBtn.textContent = current < ROUNDS - 1 ? "Next round →" : "See results";
+  $("player").hidden = true; // the result takes the player's slot, so nothing shifts below the fold
   $("round-reveal").hidden = false;
   nextRoundBtn.focus({ preventScroll: true });
 }
@@ -374,6 +398,7 @@ function renderArchive() {
   $("game").hidden = true;
   $("puzzle-label").textContent = "Archive";
   $("rules").textContent = "Play any past puzzle. Archive games don't count towards your stats or streak.";
+  $("rules").hidden = false;
   $("rounds").hidden = true;
   $("archive").hidden = false;
 
